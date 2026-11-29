@@ -18,7 +18,7 @@ export async function GET(req) {
     if (teacherErr) return NextResponse.json({ error: teacherErr.message }, { status: 500 });
     const teachers = [...teacherRows].sort((a, b) => a.name.localeCompare(b.name));
 
-    // Query ONLY the current month with explicit date range
+    // Use the same bulletproof date range query as the leaderboard
     const startDate = `${month}-01`;
     const endDate = mon === 12 ? `${year + 1}-01-01` : `${year}-${String(mon + 1).padStart(2, "0")}-01`;
 
@@ -37,22 +37,23 @@ export async function GET(req) {
 
     console.log(`Fetched ${attendanceRows?.length || 0} records for ${month}`);
 
-    // Build records object
+    // Build records object - extract day number robustly
     const records = {};
-    let todayCount = 0;
+    let day27Count = 0;
     if (attendanceRows) {
       for (const row of attendanceRows) {
+        // Handle both "2026-11-27" and "2026-11-27T08:30:00Z" formats
         const dateStr = String(row.checkin_date).split("T")[0];
         const day = Number(dateStr.split("-")[2]);
         
         if (!records[row.teacher_id]) records[row.teacher_id] = {};
         records[row.teacher_id][day] = formatTimeInLagos(row.checkin_time);
         
-        if (day === 26) todayCount++;
+        if (day === 27) day27Count++;
       }
     }
 
-    console.log(`Records for day 26: ${todayCount} teachers`);
+    console.log(`Records for day 27 (Friday): ${day27Count} teachers`);
 
     return NextResponse.json(
       { 
@@ -62,7 +63,7 @@ export async function GET(req) {
         records,
         debug: {
           recordsFetched: attendanceRows?.length || 0,
-          recordsForDay26: todayCount
+          recordsForDay27: day27Count
         }
       },
       { 
