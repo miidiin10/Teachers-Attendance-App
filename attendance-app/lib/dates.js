@@ -48,4 +48,20 @@ export function minutesSinceMidnightLagos(isoString) {
 }
 
 // "HH:MM" -> minutes since midnight. Used for the school-hours window.
-export function parseHH
+export function parseHHMM(str) {
+  const [h, m] = str.split(":").map(Number);
+  return h * 60 + (m || 0);
+}
+
+export function currentMinutesInLagos() {
+  const now = new Date();
+  const lagosTime = now.toLocaleTimeString("en-GB", {
+    timeZone: TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+  const [h, m] = lagosTime.split(":").map(Number);
+  return h * 60 + m;
+}
