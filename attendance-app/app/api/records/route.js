@@ -18,43 +18,68 @@ export async function GET(req) {
     if (teacherErr) return NextResponse.json({ error: teacherErr.message }, { status: 500 });
     const teachers = [...teacherRows].sort((a, b) => a.name.localeCompare(b.name));
 
-    const startDate = `${month}-01`;
-    const endDate = mon === 12 ? `${year + 1}-01-01` : `${year}-${String(mon + 1).padStart(2, "0")}-01`;
+    // Fetch ALL attendance records (no date filter - we'll filter in JS)
+    let allRecords = [];
+    const pageSize = 1000;
+    let page = 0;
+    let keepFetching = true;
 
-    const { data: attendanceRows, error: attErr } = await supabaseAdmin
-      .from("attendance")
-      .select("teacher_id, checkin_date, checkin_time")
-      .gte("checkin_date", startDate)
-      .lt("checkin_date", endDate)
-      .order("checkin_date", { ascending: true })
-      .order("checkin_time", { ascending: true });
+    while (keepFetching) {
+      const from = page * pageSize;
+      const to = from + pageSize - 1;
 
-    if (attErr) {
-      console.error("Attendance fetch error:", attErr);
-      return NextResponse.json({ error: attErr.message }, { status: 500 });
-    }
+      const { data, error } = await supabaseAdmin
+        .from("attendance")
+        .select("teacher_id, checkin_date, checkin_time")
+        .range(from, to)
+        .order("checkin_date", { ascending: false }); // Newest first
 
-    console.log(`Fetched ${attendanceRows?.length || 0} records for ${month}`);
+      if (error) {
+        console.error(`Pagination error on page ${page}:`, error);
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
 
-    const records = {};
-    const dayCounts = {};
-    
-    if (attendanceRows) {
-      for (const row of attendanceRows) {
-        // Extract date string - handle multiple formats
-        let dateStr = String(row.checkin_date);
+      if (!data || data.length === 0) {
+        keepFetching = false;
+      } else {
+        allRecords = allRecords.concat(data);
         
-        // Remove any time portion if present
-        if (dateStr.includes("T")) {
-          dateStr = dateStr.split("T")[0];
-        } else if (dateStr.includes(" ")) {
-          dateStr = dateStr.split(" ")[0];
+        if (data.length < pageSize) {
+          keepFetching = false;
         }
         
-        // Extract the day number (last 2 characters of YYYY-MM-DD)
-        const day = parseInt(dateStr.slice(-2), 10);
+        page++;
         
-        console.log(`Processing row: checkin_date="${row.checkin_date}" -> dateStr="${dateStr}" -> day=${day}`);
+        // Safety limit
+        if (page > 100) {
+          keepFetching = false;
+        }
+      }
+    }
+
+    console.log(`Total records fetched from DB: ${allRecords.length}`);
+
+    // Filter in JavaScript for the requested month
+    const records = {};
+    const dayCounts = {};
+    let monthRecordCount = 0;
+
+    for (const row of allRecords) {
+      // Extract date string robustly
+      let dateStr = String(row.checkin_date);
+      
+      if (dateStr.includes("T")) {
+        dateStr = dateStr.split("T")[0];
+      } else if (dateStr.includes(" ")) {
+        dateStr = dateStr.split(" ")[0];
+      }
+
+      // Check if this record is for the requested month
+      if (dateStr.startsWith(month)) {
+        monthRecordCount++;
+        
+        // Extract day number
+        const day = parseInt(dateStr.slice(-2), 10);
         
         if (day >= 1 && day <= daysInMonth) {
           if (!records[row.teacher_id]) records[row.teacher_id] = {};
@@ -65,7 +90,8 @@ export async function GET(req) {
       }
     }
 
-    console.log(`Day counts for ${month}:`, dayCounts);
+    console.log(`Records for ${month}: ${monthRecordCount}`);
+    console.log(`Day counts:`, dayCounts);
 
     return NextResponse.json(
       { 
@@ -74,7 +100,8 @@ export async function GET(req) {
         teachers, 
         records,
         debug: {
-          recordsFetched: attendanceRows?.length || 0,
+          totalRecordsFromDB: allRecords.length,
+          recordsForMonth: monthRecordCount,
           dayCounts: dayCounts
         }
       },
