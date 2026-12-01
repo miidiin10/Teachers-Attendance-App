@@ -3,11 +3,16 @@ import { useEffect, useState } from "react";
 
 export default function RecordsPage() {
   const [data, setData] = useState(null);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const [currentMonth, setCurrentMonth] = useState(() => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    return `${year}-${month}`;
+  });
 
   useEffect(() => {
     const timestamp = new Date().getTime();
-    fetch(`/api/records?t=${timestamp}`, { 
+    fetch(`/api/records?month=${currentMonth}&t=${timestamp}`, { 
       cache: "no-store",
       headers: {
         'Cache-Control': 'no-cache',
@@ -16,11 +21,11 @@ export default function RecordsPage() {
     })
       .then((r) => r.json())
       .then((d) => {
-        console.log("Records API response:", d); // 👈 Add this for debugging
+        console.log("Records API response:", d);
         setData(d);
       })
       .catch(err => console.error("Fetch error:", err));
-  }, [refreshKey]);
+  }, [currentMonth]);
 
   if (!data) {
     return (
@@ -36,20 +41,54 @@ export default function RecordsPage() {
     year: "numeric",
   });
 
+  function goToPreviousMonth() {
+    const [year, month] = currentMonth.split("-").map(Number);
+    const prevMonth = month === 1 ? 12 : month - 1;
+    const prevYear = month === 1 ? year - 1 : year;
+    setCurrentMonth(`${prevYear}-${String(prevMonth).padStart(2, "0")}`);
+  }
+
+  function goToNextMonth() {
+    const [year, month] = currentMonth.split("-").map(Number);
+    const nextMonth = month === 12 ? 1 : month + 1;
+    const nextYear = month === 12 ? year + 1 : year;
+    setCurrentMonth(`${nextYear}-${String(nextMonth).padStart(2, "0")}`);
+  }
+
+  function goToCurrentMonth() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    setCurrentMonth(`${year}-${month}`);
+  }
+
   return (
     <main className="pt-10 space-y-4 pb-10">
       <h1 className="text-xl font-bold text-center">Daily Record</h1>
-      <p className="text-center text-sm text-slate-500">{monthLabel}</p>
       
-      {/* 👇 Add this button to manually refresh */}
-      <div className="text-center">
+      {/* Month Navigation */}
+      <div className="flex items-center justify-center gap-2">
         <button 
-          onClick={() => setRefreshKey(k => k + 1)}
-          className="text-xs bg-slate-200 px-3 py-1 rounded-full hover:bg-slate-300"
+          onClick={goToPreviousMonth}
+          className="bg-slate-200 hover:bg-slate-300 px-3 py-1 rounded-lg text-sm font-medium"
         >
-          🔄 Refresh data
+          ← Previous
+        </button>
+        <button 
+          onClick={goToCurrentMonth}
+          className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-1 rounded-lg text-sm font-medium"
+        >
+          Current Month
+        </button>
+        <button 
+          onClick={goToNextMonth}
+          className="bg-slate-200 hover:bg-slate-300 px-3 py-1 rounded-lg text-sm font-medium"
+        >
+          Next →
         </button>
       </div>
+
+      <p className="text-center text-sm text-slate-500">{monthLabel}</p>
 
       {data.teachers.length === 0 ? (
         <p className="text-center text-sm text-slate-400 pt-4">No teachers added yet.</p>
@@ -98,8 +137,7 @@ export default function RecordsPage() {
       )}
 
       <p className="text-center text-xs text-slate-400">
-        Scroll sideways to see every day. Automatically starts fresh each new month -
-        past months stay on record, just not shown here by default.
+        Scroll sideways to see every day. Use the navigation buttons above to view past or future months.
       </p>
     </main>
   );
