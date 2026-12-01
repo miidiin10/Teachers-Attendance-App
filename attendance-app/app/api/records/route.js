@@ -18,7 +18,6 @@ export async function GET(req) {
     if (teacherErr) return NextResponse.json({ error: teacherErr.message }, { status: 500 });
     const teachers = [...teacherRows].sort((a, b) => a.name.localeCompare(b.name));
 
-    // Use the same bulletproof date range query as the leaderboard
     const startDate = `${month}-01`;
     const endDate = mon === 12 ? `${year + 1}-01-01` : `${year}-${String(mon + 1).padStart(2, "0")}-01`;
 
@@ -37,23 +36,36 @@ export async function GET(req) {
 
     console.log(`Fetched ${attendanceRows?.length || 0} records for ${month}`);
 
-    // Build records object - extract day number robustly
     const records = {};
-    let day27Count = 0;
+    const dayCounts = {};
+    
     if (attendanceRows) {
       for (const row of attendanceRows) {
-        // Handle both "2026-11-27" and "2026-11-27T08:30:00Z" formats
-        const dateStr = String(row.checkin_date).split("T")[0];
-        const day = Number(dateStr.split("-")[2]);
+        // Extract date string - handle multiple formats
+        let dateStr = String(row.checkin_date);
         
-        if (!records[row.teacher_id]) records[row.teacher_id] = {};
-        records[row.teacher_id][day] = formatTimeInLagos(row.checkin_time);
+        // Remove any time portion if present
+        if (dateStr.includes("T")) {
+          dateStr = dateStr.split("T")[0];
+        } else if (dateStr.includes(" ")) {
+          dateStr = dateStr.split(" ")[0];
+        }
         
-        if (day === 27) day27Count++;
+        // Extract the day number (last 2 characters of YYYY-MM-DD)
+        const day = parseInt(dateStr.slice(-2), 10);
+        
+        console.log(`Processing row: checkin_date="${row.checkin_date}" -> dateStr="${dateStr}" -> day=${day}`);
+        
+        if (day >= 1 && day <= daysInMonth) {
+          if (!records[row.teacher_id]) records[row.teacher_id] = {};
+          records[row.teacher_id][day] = formatTimeInLagos(row.checkin_time);
+          
+          dayCounts[day] = (dayCounts[day] || 0) + 1;
+        }
       }
     }
 
-    console.log(`Records for day 27 (Friday): ${day27Count} teachers`);
+    console.log(`Day counts for ${month}:`, dayCounts);
 
     return NextResponse.json(
       { 
@@ -63,7 +75,7 @@ export async function GET(req) {
         records,
         debug: {
           recordsFetched: attendanceRows?.length || 0,
-          recordsForDay27: day27Count
+          dayCounts: dayCounts
         }
       },
       { 
